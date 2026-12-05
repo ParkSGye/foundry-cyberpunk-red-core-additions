@@ -28,3 +28,13 @@ node web-vtt/server.mjs
 
 - Cyberpunk RED Core Rulebook, Character Sheet(450쪽부터), 파생 능력치, 기술 판정과 부상 규칙.
 - [Roll20 Cyberpunk RED 캐릭터 시트 안내](https://roll20.net/compendium/cpunk/Cyberpunk%20RED%20-%20Roll20%20Characters) 및 [시트 항목 설명](https://app.roll20.net/compendium/cpunk/Rules%3AReading%20Your%20Character%20Sheet).
+
+## 장면 중심 진행
+
+GM은 **장면 관리**에서 이름, 장면 유형, 전환 시 읽을 전체 채팅 메시지를 설정합니다. 장면을 만든 뒤 **전환**을 누르면 접속한 플레이어 화면에도 반영됩니다. 새 장면은 빈 판면으로 열리며 지도 이미지 업로드 버튼으로 장면 이미지를 추가할 수 있습니다.
+
+- 지도 이미지, NPC, 엄폐물, 배치 좌표와 전투 라운드·우선권은 장면별로 자동 저장됩니다.
+- 아군 캐릭터의 시트, HP, 탄약, 소유권은 방 전체에서 이어집니다. 새 장면에서는 초기 배치 위치에 나타나고, 돌아온 장면에서는 그곳의 위치를 복원합니다.
+- 이야기 장면에서는 전투 판정·격자·턴을 접고 시트북과 채팅을 사용합니다. 전투 장면에서는 전술 도구를 표시합니다.
+
+구현 순서는 **장면 저장·전환 → 채팅 탭 → 캐릭터 매크로 팔레트 → 고정·장면별 자료 패널**입니다. 현재는 첫 단계가 적용되어 있습니다. [CCFOLIA 장면 구성 참고](https://docs.ccfolia.com/gm-only/scene-setting)

@@ -185,3 +185,46 @@ export function openPlayers({getState,send,link,toast}) {
   start('플레이어 관리','GM CONTROLS',page);
   render();
 }
+
+export function openScenes({getState,send}) {
+  const page=el('div',null,'sheet-page');
+  const modes=[['story','이야기'],['combat','전투']];
+  let editing=null;
+  function render(){
+    const state=getState();
+    const rows=state.scenes.map(scene=>{
+      const active=scene.id===state.sceneId;
+      const title=el('div');
+      title.append(el('strong',scene.name),el('small',(scene.mode==='story'?'이야기':'전투')+(active?' · 진행 중':'')));
+      const activate=button('전환',async()=>{
+        if(await send({action:'scene-switch',scene:scene.id}))render();
+      },active?'outline':'primary');
+      activate.disabled=active;
+      activate.setAttribute('aria-label',scene.name+' 장면 전환');
+      const edit=button('설정',()=>{editing=scene;render();});
+      edit.setAttribute('aria-label',scene.name+' 장면 설정');
+      return grid([title,edit,activate],'scene-row');
+    });
+    const draft={name:editing?.name??'',mode:editing?.mode??'story',intro:editing?.intro??''};
+    const form=el('form',null,'scene-form');
+    form.append(el('h3',editing?'장면 설정':'새 장면'),
+      grid([field('장면 이름',draft.name,value=>draft.name=value),
+        field('장면 유형',draft.mode,value=>draft.mode=value,modes)]),
+      field('전환 시 전체 채팅 메시지',draft.intro,value=>draft.intro=value));
+    const submit=el('button',editing?'변경 저장':'장면 만들기','primary');
+    const actions=el('div',null,'scene-actions');
+    if(editing)actions.append(button('취소',()=>{editing=null;render();}));
+    actions.append(submit);
+    form.append(actions);
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if(await send({action:editing?'scene-edit':'scene-create',scene:editing?.id,...draft})){
+        editing=null;
+        render();
+      }
+    };
+    page.replaceChildren(...rows,form);
+  }
+  start('장면 관리','SESSION',page);
+  render();
+}

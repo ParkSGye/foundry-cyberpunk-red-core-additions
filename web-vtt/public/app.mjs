@@ -1,4 +1,4 @@
-import {openSheet,openPlayers} from './sheet-ui.mjs';
+import {openSheet,openPlayers,openScenes} from './sheet-ui.mjs';
 import {initiativeOrder,wounded} from './sheet-model.mjs';
 import {weapons,cover,difficulty,meters} from './rules.mjs';
 import {paint} from './terrain.mjs';
@@ -70,7 +70,15 @@ async function refresh() {
   }
   if(!next || state && next.revision<=state.revision) return;
   const initial=!synced;
+  const changedScene=state?.sceneId!==next.sceneId;
   state=next;
+  if(changedScene){
+    target='';
+    editId='';
+    $('dodge').checked=false;
+    $('dv-tip').hidden=true;
+    $('effects').replaceChildren();
+  }
   if(initial){
     selected=state.tokens.find(t=>t.kind==='actor'&&t.side==='pc'&&t.control)?.id;
     target=state.tokens.find(t=>t.kind==='actor'&&t.side==='npc')?.id;
@@ -81,7 +89,7 @@ async function refresh() {
   if(sheetDialog.open && sheetDialog.dataset.actor && !tokenBy(sheetDialog.dataset.actor)?.control) sheetDialog.close();
   render();
   for(const entry of state.log) {
-    if(!initial && entry.fx && !seen.has(entry.id)) effect(entry);
+    if(!initial && entry.fx && entry.sceneId===state.sceneId && !seen.has(entry.id)) effect(entry);
     seen.add(entry.id);
   }
   synced=true;
@@ -90,7 +98,7 @@ async function send(input) {
   if(writePending || !state) return false;
   writePending=true;
   try{
-    await api('/api/rooms/'+room,{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify(input)});
+    await api('/api/rooms/'+room,{method:'POST',headers:{Authorization:'Bearer '+access,'Content-Type':'application/json'},body:JSON.stringify({sceneId:state.sceneId,...input})});
     await refresh();
     return true;
   } catch(error){toast(error.message);return false;}
@@ -110,6 +118,17 @@ function options(select,empty,items,value) {
 }
 function render() {
   const gm=state.role==='gm';
+  const combat=state.sceneMode==='combat';
+  $('scene-mode').textContent=combat?'전투':'이야기';
+  $('scene-caption').textContent=combat?'전술 지도 · 1칸 = 2m':'이야기 장면';
+  $('board-title').textContent=combat?'전술 지도':'장면 판면';
+  $('scenes').hidden=!gm;
+  $('turn-panel').hidden=!combat;
+  $('combat-tools').hidden=!combat;
+  $('story-tools').hidden=combat;
+  $('grid').hidden=!combat;
+  $('grid-layer').hidden=!combat||!grid;
+  $('terrain').hidden=state.sceneBackdrop!=='dock';
   const active=initiativeOrder(state.tokens);
   const a=tokenBy(selected),b=tokenBy(target);
   $('session-name').textContent=state.name;
@@ -117,6 +136,7 @@ function render() {
   $('connection').replaceChildren(document.createElement('i'),active[state.turn%active.length]?.name || '연결됨');
   $('round').textContent=String(state.round).padStart(2,'0');
   for(const id of ['next','add','cover','invite','map-btn','d6','d10']) $(id).hidden=!gm;
+  $('cover').hidden=!gm||!combat;
   $('map-reset').hidden=!gm||!state.map;
   if(loadedMap!==state.map){
     $('map-image').style.backgroundImage=state.map?'url("'+state.map+'")':'';
@@ -136,6 +156,8 @@ function render() {
   $('dv').textContent=dv??(distance!=null&&weapon?'범위 밖':'—');
   $('base').textContent=weapon?(mode==='auto'?a.autoBase:a.base)+wounded(a)-a.sheet.armorPenalty:'—';
   $('dodge-row').hidden=!(gm && b?.kind==='actor' && b.ref>=8);
+  options($('story-actor'),'캐릭터 선택',state.tokens.filter(t=>t.kind==='actor'&&controllable(t)),selected);
+  $('story-sheet').disabled=!a?.control;
   $('edit').disabled=!(tokenBy(editId)&&controllable(tokenBy(editId)) || a&&controllable(a));
   $('fire').disabled=!(weapon && a.hp>0 && b?.hp>0 && dv!=null && !a.jammed && controllable(a));
   $('repair').hidden=!a?.jammed || !controllable(a);
@@ -178,7 +200,7 @@ function renderTokens() {
     button.addEventListener('pointerleave',()=>{$('dv-tip').hidden=true;});
     button.addEventListener('pointerdown',event=>{
       if(event.button!==0 || !controllable(t))return;
-      drag={id:t.id,x:event.clientX,y:event.clientY,element:button,moved:false,shift:event.shiftKey};
+      drag={id:t.id,sceneId:state.sceneId,x:event.clientX,y:event.clientY,element:button,moved:false,shift:event.shiftKey};
       button.setPointerCapture(event.pointerId);
     });
     button.addEventListener('click',event=>{
@@ -188,6 +210,7 @@ function renderTokens() {
   }));
 }
 function hint(t) {
+  if(state.sceneMode!=='combat')return;
   const a=tokenBy(selected);
   if(!a || a.kind!=='actor' || a===t || drag)return;
   const distance=meters(a,t);
@@ -225,7 +248,7 @@ stage.addEventListener('pointerup',async event=>{
   drag=null;
   if(last.moved){
     placement=cell(event);
-    await send({action:'move',id:last.id,...placement});
+    await send({action:'move',id:last.id,sceneId:last.sceneId,...placement});
   } else {
     const t=tokenBy(last.id);
     if(t) choose(t,last.shift);
@@ -260,10 +283,18 @@ $('map-file').addEventListener('change',event=>{
   event.target.value='';
   if(!file)return;
   if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>3_300_000) return toast('3.3 MB 이하의 PNG, JPG 또는 WebP를 선택하세요.');
+  const sceneId=state.sceneId;
   const reader=new FileReader();
-  reader.onload=()=>send({action:'map',map:reader.result});
+  reader.onload=()=>send({action:'map',sceneId,map:reader.result});
   reader.readAsDataURL(file);
 });
+$('story-actor').onchange=event=>{
+  selected=event.target.value;
+  editId=selected;
+  render();
+};
+$('story-sheet').onclick=()=>$('edit').click();
+$('scenes').onclick=()=>openScenes({getState:()=>state,send});
 $('invite').addEventListener('click',()=>{
   if(state?.role==='gm') openPlayers({getState:()=>state,send,link:key=>link(room,key),toast});
 });
@@ -362,10 +393,12 @@ function effect(entry) {
     return element;
   }
   if(entry.type!=='jam'){
+    const scene=state.sceneId;
     const shots=mode==='auto'?3:1;
     const dx=(to.x-from.x)*stage.clientWidth/28;
     const dy=(to.y-from.y)*stage.clientHeight/18;
     for(let i=0;i<shots;i++)setTimeout(()=>{
+      if(state?.sceneId!==scene)return;
       add('flash',from);
       const beam=add('tracer',from);
       beam.style.width=Math.hypot(dx,dy)+'px';

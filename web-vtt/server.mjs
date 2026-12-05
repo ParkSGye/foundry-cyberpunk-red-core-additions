@@ -41,6 +41,7 @@ async function load(roomId) {
     try {
       const stored=JSON.parse(await readFile(join(data,roomId+'.json'),'utf8'));
       stored.state.players ??= [];
+      ensureScenes(stored.state);
       for(const token of stored.state.tokens) ensureSheet(token);
       if (!rooms.has(roomId)) rooms.set(roomId,stored);
     }
@@ -62,8 +63,42 @@ function ensureSheet(token) {
     skills:skillRows, macros:[], role:'',rank:0,handle:'',luck:6,humanity:60,maxHumanity:60,ip:0,cash:0,reputation:0,
     headSP:0,shieldHP:0,armorPenalty:0,deathPenalty:0,deathBase:0,dodge:false,notes:{}};
 }
+const persistentActor = token => token.kind==='actor' && token.side==='pc';
+function ensureScenes(state) {
+  if (state.scenes) return;
+  state.sceneId='initial';
+  state.sceneMode='combat';
+  state.sceneBackdrop='dock';
+  state.scenes=[{id:state.sceneId,name:state.name,mode:'combat',intro:''}];
+}
+function applyScene(state,next) {
+  const current=state.scenes.find(scene=>scene.id===state.sceneId);
+  const party=state.tokens.filter(persistentActor);
+  current.board={
+    map:state.map,backdrop:state.sceneBackdrop,round:state.round,turn:state.turn,
+    locals:state.tokens.filter(token=>!persistentActor(token)),
+    party:Object.fromEntries(party.map(({id,x,y,initiative,initRef})=>[id,{x,y,initiative,initRef}]))
+  };
+  const board=next.board;
+  for(const [index,actor] of party.entries()) {
+    const saved=board?.party[actor.id];
+    actor.x=saved?.x ?? 5+index%15;
+    actor.y=saved?.y ?? 13-index%4;
+    actor.initiative=saved?.initiative;
+    actor.initRef=saved?.initRef;
+  }
+  state.tokens=[...party,...(board?.locals??[])];
+  state.sceneId=next.id;
+  state.name=next.name;
+  state.sceneMode=next.mode;
+  state.sceneBackdrop=board?.backdrop??'blank';
+  state.map=board?.map??'';
+  state.round=board?.round??1;
+  state.turn=board?.turn??0;
+  delete next.board;
+}
 function visible(room,gm,player) {
-  const {players,...state}=room.state;
+  const {players,scenes,...state}=room.state;
   const tokens=state.tokens.filter(t=>gm || !t.hidden).map(t=>{
     const control=gm || Boolean(player && t.owner===player.id);
     const {sheet,owner,...publicToken}=t;
@@ -72,7 +107,7 @@ function visible(room,gm,player) {
     return {...mapToken,control};
   });
   return {...state,tokens,role:gm?'gm':'player',log:state.log.filter(entry=>gm||!entry.private),
-    ...(gm?{players}: {playerName:player.name})};
+    ...(gm?{players,scenes:scenes.map(({id,name,mode,intro})=>({id,name,mode,intro}))}: {playerName:player.name})};
 }
 function saveSheet(token,input) {
   if (!input || typeof input!=='object' || Array.isArray(input)) throw Error('시트 항목을 확인하세요.');
@@ -129,6 +164,8 @@ const position = (token,input) => {
   token.y=clamp(input.y,0,17);
 };
 function apply(state,input,gm,player) {
+  if(input.sceneId && input.sceneId!==state.sceneId && ['move','attack','map','cover','add','next','scene-switch'].includes(input.action))
+    throw Error('장면이 바뀌었습니다. 화면을 확인한 뒤 다시 시도하세요.');
   const token = state.tokens.find(t=>t.id===input.id);
   const target = state.tokens.find(t=>t.id===input.target && (gm||!t.hidden));
   const canControl = token && (gm || player && token.kind==='actor' && token.owner===player.id && !token.hidden);
@@ -136,10 +173,37 @@ function apply(state,input,gm,player) {
   const needToken = () => { if (!canControl) throw Error('조작할 수 있는 토큰을 선택하세요.'); };
   const needSheet=()=>{needToken();if(token.kind!=='actor')throw Error('캐릭터를 선택하세요.');};
   const log = (type,title,detail,fx) => {
-    state.log.push({id:id(),type,title,detail,fx,at:Date.now()});
+    state.log.push({id:id(),type,title,detail,fx,sceneId:state.sceneId,at:Date.now()});
     state.log=state.log.slice(-80);
   };
   switch(input.action) {
+    case 'scene-create':
+    case 'scene-edit': {
+      needGm();
+      const name=label(input.name);
+      if(!name) throw Error('장면 이름을 입력하세요.');
+      const patch={name,mode:input.mode==='story'?'story':'combat',intro:String(input.intro??'').trim().slice(0,300)};
+      if(input.action==='scene-create'){
+        if(state.scenes.length>=16) throw Error('방당 장면은 최대 16개입니다.');
+        state.scenes.push({id:id(),...patch});
+      } else {
+        const scene=state.scenes.find(item=>item.id===input.scene);
+        if(!scene) throw Error('장면을 찾을 수 없습니다.');
+        Object.assign(scene,patch);
+        if(scene.id===state.sceneId){state.name=scene.name;state.sceneMode=scene.mode;}
+      }
+      break;
+    }
+    case 'scene-switch': {
+      needGm();
+      const scene=state.scenes.find(item=>item.id===input.scene);
+      if(!scene) throw Error('장면을 찾을 수 없습니다.');
+      if(scene.id!==state.sceneId) {
+        applyScene(state,scene);
+        log('scene',scene.name,scene.intro || '장면이 전환되었습니다.');
+      }
+      break;
+    }
     case 'player-add':
       needGm();
       if(state.players.length>=40) throw Error('플레이어는 최대 40명입니다.');
@@ -149,7 +213,8 @@ function apply(state,input,gm,player) {
     case 'player-remove':
       needGm();
       state.players=state.players.filter(p=>p.id!==input.player);
-      for(const t of state.tokens) if(t.owner===input.player) delete t.owner;
+      for(const tokens of [state.tokens,...state.scenes.flatMap(scene=>scene.board?[scene.board.locals]:[])])
+        for(const t of tokens) if(t.owner===input.player) delete t.owner;
       break;
     case 'assign':
       needGm();
@@ -251,6 +316,7 @@ function apply(state,input,gm,player) {
       break;
     case 'attack': {
       needToken();
+      if(state.sceneMode!=='combat') throw Error('전투 장면에서만 공격할 수 있습니다.');
       if (token.kind!=='actor' || !token.hp || !target || !target.hp || token===target) throw Error('공격자와 유효한 대상을 선택하세요.');
       if (token.jammed) throw Error('먼저 무기 걸림을 해제하세요.');
       const mode=input.mode==='auto'?'auto':'single';
@@ -282,6 +348,7 @@ function apply(state,input,gm,player) {
     }
     case 'next': {
       needGm();
+      if(state.sceneMode!=='combat') throw Error('전투 장면에서만 턴을 진행할 수 있습니다.');
       const count=state.tokens.filter(t=>t.kind==='actor' && t.hp>0).length;
       if(!count) throw Error('활성 캐릭터가 없습니다.');
       state.turn=(state.turn+1)%count;
@@ -320,6 +387,7 @@ createServer(async (req,res)=>{
     const path=new URL(req.url,'http://localhost').pathname;
     if(path==='/api/rooms' && req.method==='POST') {
       const room={id:id(),gm:key(),state:{...seed(),players:[]}};
+      ensureScenes(room.state);
       for(const token of room.state.tokens) ensureSheet(token);
       await save(room);
       rooms.set(room.id,room);

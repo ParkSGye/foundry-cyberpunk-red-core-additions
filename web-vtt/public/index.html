@@ -9,20 +9,23 @@
 <body>
 <header class="masthead">
  <div class="brand"><div class="brand-mark" aria-hidden="true">◩</div><div><strong>RED<span>//</span>TABLE</strong><small>CYBERPUNK RED VTT</small></div></div>
- <div class="header-actions"><span id="connection" class="status" role="status"><i></i> 연결 중</span><button id="sound" class="icon" aria-label="소리 켜기" title="소리 켜기">♪</button><button id="invite" class="outline">플레이어 관리</button></div>
+ <div class="header-actions"><span id="connection" class="status" role="status"><i></i> 연결 중</span><button id="sound" class="icon" aria-label="소리 켜기" title="소리 켜기">♪</button><button id="scenes" class="outline" hidden>장면 관리</button><button id="invite" class="outline">플레이어 관리</button></div>
 </header>
 <main>
- <section class="session"><div><div class="eyebrow">NIGHT CITY <span>/</span> WATERFRONT</div><h1 id="session-name">네온 부두</h1><p>전술 지도 <span>·</span> 1칸 = 2m</p></div><div class="round"><span>ROUND</span><strong id="round">01</strong><button id="next" title="다음 턴" aria-label="다음 턴">→</button></div></section>
+ <section class="session"><div><div class="eyebrow">NIGHT CITY <span>/</span> <span id="scene-mode">전투</span></div><h1 id="session-name">네온 부두</h1><p id="scene-caption">전술 지도 · 1칸 = 2m</p></div><div class="round" id="turn-panel"><span>ROUND</span><strong id="round">01</strong><button id="next" title="다음 턴" aria-label="다음 턴">→</button></div></section>
  <div class="workspace">
   <section class="board panel" aria-label="전술 지도">
-   <div class="panel-head"><div><span class="map-icon">⌗</span><b>전술 지도</b></div><div class="map-actions"><button id="grid" class="icon" aria-pressed="true" title="격자 표시" aria-label="격자 표시">▦</button><button id="map-btn" class="icon" title="지도 이미지 변경" aria-label="지도 이미지 변경">↥</button><button id="map-reset" class="icon" title="기본 지도 복원" aria-label="기본 지도 복원" hidden>↺</button><input id="map-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>
+   <div class="panel-head"><div><span class="map-icon">⌗</span><b id="board-title">전술 지도</b></div><div class="map-actions"><button id="grid" class="icon" aria-pressed="true" title="격자 표시" aria-label="격자 표시">▦</button><button id="map-btn" class="icon" title="지도 이미지 변경" aria-label="지도 이미지 변경">↥</button><button id="map-reset" class="icon" title="기본 지도 복원" aria-label="기본 지도 복원" hidden>↺</button><input id="map-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>
    <div id="viewport" class="viewport">
     <div id="stage" class="stage"><canvas id="terrain" width="1120" height="720"></canvas><div id="map-image" class="map-image"></div><div id="grid-layer" class="grid-layer"></div><div id="tokens" class="tokens"></div><div id="effects" class="effects"></div><div id="dv-tip" class="tooltip" hidden></div></div>
    </div>
    <div class="board-footer"><div class="legend"><span><i class="dot pc"></i>아군</span><span><i class="dot npc"></i>적</span><span><i class="dot cover"></i>엄폐</span></div><div class="board-controls"><button id="add" class="quiet">＋ 토큰</button><button id="cover" class="quiet">＋ 엄폐물</button></div></div>
   </section>
   <aside class="sidebar">
-   <section class="panel combat"><div class="panel-head"><div><span class="map-icon">◎</span><b>전투 판정</b></div><span class="tag" id="role">GM</span></div>
+   <section id="story-tools" class="panel" hidden><div class="panel-head"><b>장면 참여</b></div>
+    <div class="combat-body"><label>캐릭터<select id="story-actor" aria-label="장면 캐릭터"></select></label><button id="story-sheet" class="outline">시트북</button></div>
+   </section>
+   <section id="combat-tools" class="panel combat"><div class="panel-head"><div><span class="map-icon">◎</span><b>전투 판정</b></div><span class="tag" id="role">GM</span></div>
     <div class="combat-body">
      <label>공격자<select id="attacker" aria-label="공격자"></select></label>
      <label>대상<select id="target" aria-label="대상"></select></label>

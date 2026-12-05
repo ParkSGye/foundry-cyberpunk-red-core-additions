@@ -41,3 +41,8 @@ dialog{width:min(410px,calc(100% - 32px));border:1px solid #51434e;background:va
 .skill-row strong{font-size:11px;overflow-wrap:anywhere}.skill-row input{width:100%}.skill-row button{padding-inline:5px}
 .player-row{grid-template-columns:minmax(80px,1fr) auto auto}.player-page h3{margin:0;font-size:15px}
 @media(max-width:520px){.sheet-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.sheet-page{padding:10px}.sheet-grid{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}
+.scene-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.scene-row strong{display:block;font-size:14px;overflow-wrap:anywhere}.scene-row small{font-size:11px;color:var(--muted)}
+.scene-form{display:grid;gap:9px}.scene-form h3{margin:0;font-size:14px}.scene-actions{display:flex;justify-content:flex-end;gap:8px}
+.header-actions{flex-wrap:wrap;justify-content:flex-end}.eyebrow #scene-mode{margin-left:0}
+@media(max-width:420px){.header-actions .outline{padding-inline:6px;font-size:11px}}
