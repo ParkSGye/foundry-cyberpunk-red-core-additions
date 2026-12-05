@@ -80,3 +80,7 @@ The CPRED - Core system does not provide speaker data on chat messages for playe
 Custom DV tables are supported. It will first use imported rolltables of matching names, then try to get rolltables from the set DV compendium of the system. These values will be cached, when making changes to them you will need to reload your browser window.
 
 DV Display and "Does it hit" can only work if a weapon has a DV table configured.
+
+## Standalone web VTT
+
+This fork includes [RED//TABLE](web-vtt/README.md), a browser-based Cyberpunk RED tabletop that runs with Node.js. The original Foundry module remains in the repository root.

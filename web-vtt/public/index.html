@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111013"><title>RED//TABLE · Cyberpunk RED VTT</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header class="masthead">
+ <div class="brand"><div class="brand-mark" aria-hidden="true">◩</div><div><strong>RED<span>//</span>TABLE</strong><small>CYBERPUNK RED VTT</small></div></div>
+ <div class="header-actions"><span id="connection" class="status" role="status"><i></i> 연결 중</span><button id="sound" class="icon" aria-label="소리 켜기" title="소리 켜기">♪</button><button id="invite" class="outline">초대 링크 ↗</button></div>
+</header>
+<main>
+ <section class="session"><div><div class="eyebrow">NIGHT CITY <span>/</span> WATERFRONT</div><h1 id="session-name">네온 부두</h1><p>전술 지도 <span>·</span> 1칸 = 2m</p></div><div class="round"><span>ROUND</span><strong id="round">01</strong><button id="next" title="다음 턴" aria-label="다음 턴">→</button></div></section>
+ <div class="workspace">
+  <section class="board panel" aria-label="전술 지도">
+   <div class="panel-head"><div><span class="map-icon">⌗</span><b>전술 지도</b></div><div class="map-actions"><button id="grid" class="icon" aria-pressed="true" title="격자 표시" aria-label="격자 표시">▦</button><button id="map-btn" class="icon" title="지도 이미지 변경" aria-label="지도 이미지 변경">↥</button><button id="map-reset" class="icon" title="기본 지도 복원" aria-label="기본 지도 복원" hidden>↺</button><input id="map-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div></div>
+   <div id="viewport" class="viewport">
+    <div id="stage" class="stage"><canvas id="terrain" width="1120" height="720"></canvas><div id="map-image" class="map-image"></div><div id="grid-layer" class="grid-layer"></div><div id="tokens" class="tokens"></div><div id="effects" class="effects"></div><div id="dv-tip" class="tooltip" hidden></div></div>
+   </div>
+   <div class="board-footer"><div class="legend"><span><i class="dot pc"></i>아군</span><span><i class="dot npc"></i>적</span><span><i class="dot cover"></i>엄폐</span></div><div class="board-controls"><button id="add" class="quiet">＋ 토큰</button><button id="cover" class="quiet">＋ 엄폐물</button></div></div>
+  </section>
+  <aside class="sidebar">
+   <section class="panel combat"><div class="panel-head"><div><span class="map-icon">◎</span><b>전투 판정</b></div><span class="tag" id="role">GM</span></div>
+    <div class="combat-body">
+     <label>공격자<select id="attacker" aria-label="공격자"></select></label>
+     <label>대상<select id="target" aria-label="대상"></select></label>
+     <div class="weapon-row"><div><span class="muted">현재 무기</span><strong id="weapon">—</strong></div><button id="edit" class="outline compact">토큰 편집</button></div>
+     <div class="modes" aria-label="발사 모드"><button id="single" aria-pressed="true">단발</button><button id="auto" aria-pressed="false">연사</button></div>
+     <div class="stats"><div><span>거리</span><strong id="distance">—</strong></div><div><span>명중 DV</span><strong id="dv">—</strong></div><div><span>공격 기본값</span><strong id="base">—</strong></div></div>
+     <label id="dodge-row" class="checkline" hidden><input id="dodge" type="checkbox"> 대상의 회피 판정 사용</label>
+     <button id="fire" class="primary"><span>⨁</span> 공격 굴림</button>
+     <button id="repair" class="outline full" hidden>무기 걸림 해제</button>
+    </div>
+   </section>
+   <section class="panel log-panel"><div class="panel-head"><div><span class="map-icon">≡</span><b>세션 로그</b></div><div class="dice"><button id="d6" title="d6 굴림">d6</button><button id="d10" title="d10 굴림">d10</button></div></div><div id="log" class="log" aria-live="polite"></div><form id="chat" class="chat"><input id="chat-text" aria-label="채팅 메시지" placeholder="메시지 입력" maxlength="48" autocomplete="off"><button aria-label="메시지 보내기">↑</button></form></section>
+  </aside>
+ </div>
+ <footer><span>RED//TABLE</span><span>비공식 팬 제작 VTT</span></footer>
+</main>
+<dialog id="dialog"><form id="dialog-form"><div class="dialog-title"><h2 id="dialog-title"></h2><button id="dismiss" type="button" class="icon" aria-label="닫기">×</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button id="delete" class="outline" type="button" hidden>삭제</button><button id="save" class="primary">저장</button></div></form></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
