@@ -1,3 +1,5 @@
+import {openSheet,openPlayers} from './sheet-ui.mjs';
+import {initiativeOrder,wounded} from './sheet-model.mjs';
 import {weapons,cover,difficulty,meters} from './rules.mjs';
 import {paint} from './terrain.mjs';
 const $=id=>document.getElementById(id);
@@ -10,6 +12,7 @@ const seen=new Set();
 paint($('terrain'));
 
 function toast(message) {
+  (document.querySelector('dialog[open]')||document.body).append($('toast'));
   $('toast').textContent=message;
   $('toast').hidden=false;
   clearTimeout(toastTimer);
@@ -19,7 +22,11 @@ async function api(url,options={}) {
   const response=await fetch(url,options);
   if(response.status===304) return null;
   const result=await response.json();
-  if(!response.ok) throw Error(result.error || '연결을 확인하세요.');
+  if(!response.ok) {
+    const error=Error(result.error || '연결을 확인하세요.');
+    error.status=response.status;
+    throw error;
+  }
   return result;
 }
 const link=(id,key)=>location.origin+'/#'+id+'.'+key;
@@ -48,14 +55,30 @@ async function start() {
 async function refresh() {
   const headers={Authorization:'Bearer '+access};
   if(state) headers['If-None-Match']=String(state.revision);
-  const next=await api('/api/rooms/'+room,{headers});
+  let next;
+  try {next=await api('/api/rooms/'+room,{headers});}
+  catch(error){
+    if(error.status===404 && state?.role==='player'){
+      state=null;
+      document.querySelectorAll('main button, main input, main select').forEach(element=>element.disabled=true);
+      if($('sheet-dialog').open) $('sheet-dialog').close();
+      $('tokens').replaceChildren();
+      $('log').replaceChildren();
+      toast('플레이어 초대가 취소되었습니다.');
+    }
+    throw error;
+  }
   if(!next || state && next.revision<=state.revision) return;
   const initial=!synced;
   state=next;
   if(initial){
-    selected=state.tokens.find(t=>t.kind==='actor'&&t.side==='pc')?.id;
+    selected=state.tokens.find(t=>t.kind==='actor'&&t.side==='pc'&&t.control)?.id;
     target=state.tokens.find(t=>t.kind==='actor'&&t.side==='npc')?.id;
   }
+  if(selected && !tokenBy(selected)?.control) selected='';
+  if(!selected) selected=state.tokens.find(t=>t.kind==='actor'&&t.control&&t.hp)?.id;
+  const sheetDialog=$('sheet-dialog');
+  if(sheetDialog.open && sheetDialog.dataset.actor && !tokenBy(sheetDialog.dataset.actor)?.control) sheetDialog.close();
   render();
   for(const entry of state.log) {
     if(!initial && entry.fx && !seen.has(entry.id)) effect(entry);
@@ -74,7 +97,7 @@ async function send(input) {
   finally{writePending=false; if(!drag && state) render();}
 }
 
-const controllable=t=>state.role==='gm'||t.kind==='actor'&&t.side==='pc';
+const controllable=t=>t.control;
 const tokenBy=id=>state?.tokens.find(t=>t.id===id);
 const point=(element,position)=>{
   element.style.left=((position.x+.5)/28*100)+'%';
@@ -87,13 +110,13 @@ function options(select,empty,items,value) {
 }
 function render() {
   const gm=state.role==='gm';
-  const active=state.tokens.filter(t=>t.kind==='actor'&&t.hp>0);
+  const active=initiativeOrder(state.tokens);
   const a=tokenBy(selected),b=tokenBy(target);
   $('session-name').textContent=state.name;
-  $('role').textContent=gm?'GM':'PLAYER';
+  $('role').textContent=gm?'GM':state.playerName;
   $('connection').replaceChildren(document.createElement('i'),active[state.turn%active.length]?.name || '연결됨');
   $('round').textContent=String(state.round).padStart(2,'0');
-  for(const id of ['next','add','cover','invite','map-btn']) $(id).hidden=!gm;
+  for(const id of ['next','add','cover','invite','map-btn','d6','d10']) $(id).hidden=!gm;
   $('map-reset').hidden=!gm||!state.map;
   if(loadedMap!==state.map){
     $('map-image').style.backgroundImage=state.map?'url("'+state.map+'")':'';
@@ -111,8 +134,8 @@ function render() {
   const dv=weapon&&distance!=null?difficulty(weapon,distance,mode):null;
   $('distance').textContent=distance==null?'—':distance+'m';
   $('dv').textContent=dv??(distance!=null&&weapon?'범위 밖':'—');
-  $('base').textContent=weapon?(mode==='auto'?a.autoBase:a.base):'—';
-  $('dodge-row').hidden=!(b?.kind==='actor' && b.ref>=8);
+  $('base').textContent=weapon?(mode==='auto'?a.autoBase:a.base)+wounded(a)-a.sheet.armorPenalty:'—';
+  $('dodge-row').hidden=!(gm && b?.kind==='actor' && b.ref>=8);
   $('edit').disabled=!(tokenBy(editId)&&controllable(tokenBy(editId)) || a&&controllable(a));
   $('fire').disabled=!(weapon && a.hp>0 && b?.hp>0 && dv!=null && !a.jammed && controllable(a));
   $('repair').hidden=!a?.jammed || !controllable(a);
@@ -241,10 +264,8 @@ $('map-file').addEventListener('change',event=>{
   reader.onload=()=>send({action:'map',map:reader.result});
   reader.readAsDataURL(file);
 });
-$('invite').addEventListener('click',async()=>{
-  const url=link(room,state.playerKey);
-  try{await navigator.clipboard.writeText(url);toast('플레이어 초대 링크를 복사했습니다.');}
-  catch{openDialog('플레이어 초대 링크',[field('link','링크 복사',url)],null);}
+$('invite').addEventListener('click',()=>{
+  if(state?.role==='gm') openPlayers({getState:()=>state,send,link:key=>link(room,key),toast});
 });
 
 function field(name,text,value,type='text',choices) {
@@ -295,15 +316,14 @@ $('edit').onclick=()=>{
   const candidate=tokenBy(editId);
   const t=candidate&&controllable(candidate)?candidate:tokenBy(selected);
   if(!t)return;
+  if(t.kind==='actor'){
+    openSheet({id:t.id,gm:state.role==='gm',getToken:()=>tokenBy(t.id),send,toast,showLog:()=>$('log').scrollIntoView({block:'nearest'})});
+    return;
+  }
   const fields=[field('name','이름',t.name)];
   const stats=document.createElement('div');stats.className='form-grid';
   stats.append(field('hp','현재 HP',t.hp,'number'),field('max','최대 HP',t.max,'number'));
-  if(t.kind==='actor'){
-    for(const [key,name] of Object.entries({sp:'방어구 SP',ref:'REF',base:'공격 기본값',autoBase:'연사 기본값',evasion:'회피 기본값'}))
-      stats.append(field(key,name,t[key],'number'));
-    fields.push(field('weapon','무기',t.weapon,'text',Object.fromEntries(Object.entries(weapons).map(([id,w])=>[id,w.name]))));
-  }
-  fields.push(stats,t.kind==='actor'?field('poor','저품질 무기',t.poor,'checkbox'):field('hidden','GM에게만 표시',t.hidden,'checkbox'));
+  fields.push(stats,field('hidden','GM에게만 표시',t.hidden,'checkbox'));
   openDialog(t.name+' 편집',fields,'edit',t.id);
 };
 $('sound').onclick=async()=>{

@@ -3,7 +3,8 @@ import {randomBytes, randomInt, timingSafeEqual} from 'node:crypto';
 import {readFile, writeFile, rename, mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join, extname} from 'node:path';
-import {attack, cover, weapons} from './public/rules.mjs';
+import {stats,skills,roles,sheetNotes,weaponSkill,skillBase,wounded} from './public/sheet-model.mjs';
+import {attack, check, cover, weapons} from './public/rules.mjs';
 
 const root = fileURLToPath(new URL('./',import.meta.url));
 const data = process.env.VTT_DATA_DIR || join(root,'.data');
@@ -39,6 +40,8 @@ async function load(roomId) {
   if (!rooms.has(roomId)) {
     try {
       const stored=JSON.parse(await readFile(join(data,roomId+'.json'),'utf8'));
+      stored.state.players ??= [];
+      for(const token of stored.state.tokens) ensureSheet(token);
       if (!rooms.has(roomId)) rooms.set(roomId,stored);
     }
     catch (error) { if (error.code==='ENOENT') return null; throw error; }
@@ -49,9 +52,67 @@ function equal(a,b) {
   return typeof a==='string' && a.length===b.length && Buffer.byteLength(a)===b.length &&
     timingSafeEqual(Buffer.from(a),Buffer.from(b));
 }
-function visible(room,gm) {
-  return {...room.state,tokens:room.state.tokens.filter(t=>gm || !t.hidden),role:gm?'gm':'player',
-    ...(gm?{playerKey:room.player}:{} )};
+function ensureSheet(token) {
+  if (token.kind!=='actor' || token.sheet) return;
+  const skillRows=skills.map(([name,stat])=>({name,stat,level:0,mod:0}));
+  for(const [name,value] of [[weaponSkill(token.weapon),token.base-token.ref],['Autofire',token.autoBase-token.ref],['Evasion',token.evasion-6]]) {
+    skillRows.find(skill=>skill.name===name).level=Math.max(0,value);
+  }
+  token.sheet={stats:Object.fromEntries(stats.map(stat=>[stat,stat==='REF'?token.ref:6])),
+    skills:skillRows, macros:[], role:'',rank:0,handle:'',luck:6,humanity:60,maxHumanity:60,ip:0,cash:0,reputation:0,
+    headSP:0,shieldHP:0,armorPenalty:0,deathPenalty:0,deathBase:0,dodge:false,notes:{}};
+}
+function visible(room,gm,player) {
+  const {players,...state}=room.state;
+  const tokens=state.tokens.filter(t=>gm || !t.hidden).map(t=>{
+    const control=gm || Boolean(player && t.owner===player.id);
+    const {sheet,owner,...publicToken}=t;
+    if(control) return {...t,control};
+    const {base,autoBase,evasion,sp,poor,jammed,ammo,weapon,ref,...mapToken}=publicToken;
+    return {...mapToken,control};
+  });
+  return {...state,tokens,role:gm?'gm':'player',log:state.log.filter(entry=>gm||!entry.private),
+    ...(gm?{players}: {playerName:player.name})};
+}
+function saveSheet(token,input) {
+  if (!input || typeof input!=='object' || Array.isArray(input)) throw Error('시트 항목을 확인하세요.');
+  input={...token.sheet,name:token.name,max:token.max,hp:token.hp,sp:token.sp,
+    weapon:token.weapon,poor:token.poor,ammo:token.ammo,...input};
+  const sheet=token.sheet;
+  for (const stat of stats) sheet.stats[stat]=clamp(input.stats?.[stat],0,20);
+  for(const field of ['rank','luck','humanity','maxHumanity','ip','cash','reputation','headSP','shieldHP','armorPenalty','deathPenalty','deathBase']) {
+    sheet[field]=clamp(input[field],0,field==='cash'||field==='ip'?1_000_000:400);
+  }
+  sheet.role=roles.includes(input.role)?input.role:'';
+  sheet.handle=label(input.handle);
+  sheet.humanity=Math.min(sheet.humanity,sheet.maxHumanity);
+  sheet.luck=Math.min(sheet.luck,sheet.stats.LUCK);
+  sheet.dodge=input.dodge===true;
+  sheet.notes=Object.fromEntries(Object.keys(sheetNotes).map(name=>[name,String(input.notes?.[name]??'').slice(0,4000)]));
+  const levels=Array.isArray(input.skills)?input.skills.slice(0,120):[];
+  const standard=new Map(skills);
+  const seen=new Set();
+  sheet.skills=levels.flatMap(item=>{
+    const name=label(item?.name);
+    const stat=standard.get(name)??item?.stat;
+    if(!name || !stats.includes(stat) || seen.has(name)) return [];
+    seen.add(name);
+    return [{name,stat,level:clamp(item.level,0,10),mod:clamp(item.mod,-20,20)}];
+  });
+  for(const [name,stat] of skills) if(!seen.has(name)) sheet.skills.push({name,stat,level:0,mod:0});
+  token.name=label(input.name,token.name);
+  token.max=clamp(input.max,1,400);
+  const hp=Math.min(clamp(input.hp,0,400),token.max);
+  if(!token.hp && hp>0) sheet.deathPenalty=sheet.deathBase;
+  token.hp=hp;
+  token.sp=clamp(input.sp,0,40);
+  token.poor=input.poor===true;
+  token.ammo=input.ammo===''||input.ammo==null?null:clamp(input.ammo,0,1000);
+  if(Object.hasOwn(weapons,input.weapon)) token.weapon=input.weapon;
+  token.ref=sheet.stats.REF;
+  token.base=skillBase(sheet,weaponSkill(token.weapon));
+  token.autoBase=skillBase(sheet,'Autofire');
+  token.evasion=skillBase(sheet,'Evasion');
 }
 async function body(req,limit=4_750_000) {
   let size=0;
@@ -67,17 +128,83 @@ const position = (token,input) => {
   token.x=clamp(input.x,0,27);
   token.y=clamp(input.y,0,17);
 };
-function apply(state,input,gm) {
+function apply(state,input,gm,player) {
   const token = state.tokens.find(t=>t.id===input.id);
   const target = state.tokens.find(t=>t.id===input.target && (gm||!t.hidden));
-  const canControl = token && (gm || token.kind==='actor' && token.side==='pc');
+  const canControl = token && (gm || player && token.kind==='actor' && token.owner===player.id && !token.hidden);
   const needGm = () => { if (!gm) throw Error('GM만 사용할 수 있습니다.'); };
   const needToken = () => { if (!canControl) throw Error('조작할 수 있는 토큰을 선택하세요.'); };
+  const needSheet=()=>{needToken();if(token.kind!=='actor')throw Error('캐릭터를 선택하세요.');};
   const log = (type,title,detail,fx) => {
     state.log.push({id:id(),type,title,detail,fx,at:Date.now()});
     state.log=state.log.slice(-80);
   };
   switch(input.action) {
+    case 'player-add':
+      needGm();
+      if(state.players.length>=40) throw Error('플레이어는 최대 40명입니다.');
+      if(!label(input.name)) throw Error('플레이어 이름을 입력하세요.');
+      state.players.push({id:id(),name:label(input.name),key:key()});
+      break;
+    case 'player-remove':
+      needGm();
+      state.players=state.players.filter(p=>p.id!==input.player);
+      for(const t of state.tokens) if(t.owner===input.player) delete t.owner;
+      break;
+    case 'assign':
+      needGm();
+      needSheet();
+      if(input.player && !state.players.some(p=>p.id===input.player)) throw Error('플레이어를 찾을 수 없습니다.');
+      token.owner=input.player || null;
+      break;
+    case 'sheet':
+      needSheet();
+      saveSheet(token,input.sheet);
+      break;
+    case 'macro-add': {
+      needSheet();
+      const sheet=token.sheet;
+      if(sheet.macros.length>=24) throw Error('시트당 매크로는 최대 24개입니다.');
+      if(!sheet.skills.some(skill=>skill.name===input.skill)) throw Error('연동할 기술을 선택하세요.');
+      sheet.macros.push({id:id(),name:label(input.name,input.skill),skill:input.skill});
+      break;
+    }
+    case 'macro-remove':
+      needSheet();
+      token.sheet.macros=token.sheet.macros.filter(m=>m.id!==input.macro);
+      break;
+    case 'sheet-roll': {
+      needSheet();
+      const sheet=token.sheet;
+      const die=randomInt(1,11);
+      const result=(name,text)=>log('info',token.name+' · '+name,text);
+      if(input.roll==='initiative'){
+        token.initRef=Math.max(0,token.ref-sheet.armorPenalty);
+        token.initiative=token.initRef+die;
+        result('우선권',token.initRef+' REF + '+die+' = '+token.initiative);
+      } else if(input.roll==='death'){
+        if(token.hp>0) throw Error('HP가 0일 때만 사망 내성을 굴릴 수 있습니다.');
+        const total=die+sheet.deathPenalty++;
+        result('사망 내성',die+' → '+total+' / BODY '+sheet.stats.BODY+' · '+(die!==10&&total<sheet.stats.BODY?'성공':'실패'));
+      } else {
+        const name=input.roll==='macro'?sheet.macros.find(m=>m.id===input.macro)?.skill:input.skill;
+        const skill=sheet.skills.find(entry=>entry.name===name);
+        const stat=input.roll==='stat'&&stats.includes(input.stat)?input.stat:null;
+        const penalty=key=>['REF','DEX','MOVE'].includes(key)?sheet.armorPenalty:0;
+        let base;
+        let rollName;
+        if(stat){base=sheet.stats[stat]-penalty(stat);rollName=stat;}
+        else if(input.roll==='interface'&&sheet.role==='Netrunner'){base=sheet.rank;rollName='Interface';}
+        else if(skill && ['macro','skill'].includes(input.roll)){base=skillBase(sheet,name)-penalty(skill.stat);rollName=name;}
+        else throw Error('이 시트에 연동된 판정을 선택하세요.');
+        const wound=wounded(token);
+        const roll=check(base+wound,sides=>randomInt(1,sides+1));
+        result(rollName,'기본 '+base+(wound?' · 부상 −2':'')+' · d10 '+roll.first+
+          (roll.extra?' ('+(roll.extra>0?'+':'')+roll.extra+')':'')+' = '+roll.total);
+      }
+      if(token.hidden) state.log.at(-1).private=true;
+      break;
+    }
     case 'move':
       needToken();
       position(token,input);
@@ -95,23 +222,20 @@ function apply(state,input,gm) {
     case 'add': {
       needGm();
       const item=actor(label(input.name,'새 캐릭터'),0,0,input.side==='npc'?'npc':'pc','pistol',12,30,8,12);
+      ensureSheet(item);
       position(item,input);
       state.tokens.push(item);
       break;
     }
     case 'edit':
       needToken();
-      if (token.kind==='cover') needGm();
+      needGm();
+      if (token.kind!=='cover') throw Error('캐릭터는 시트북에서 편집하세요.');
       token.name=label(input.name,token.name);
       token.hp=clamp(input.hp,0,400);
       token.max=clamp(input.max,0,400);
       token.hp=Math.min(token.hp,token.max);
-      if (token.kind==='cover') token.hidden=Boolean(input.hidden);
-      else {
-        if (Object.hasOwn(weapons,input.weapon)) token.weapon=input.weapon;
-        for (const stat of ['base','autoBase','ref','evasion','sp']) token[stat]=clamp(input[stat],0,40);
-        token.poor=Boolean(input.poor);
-      }
+      token.hidden=Boolean(input.hidden);
       break;
     case 'delete':
       needGm();
@@ -123,13 +247,20 @@ function apply(state,input,gm) {
       if (token.kind!=='actor') throw Error('캐릭터를 선택하세요.');
       token.jammed=false;
       log('info',token.name+' · 걸림 해제',weapons[token.weapon].name);
+      if(token.hidden) state.log.at(-1).private=true;
       break;
     case 'attack': {
       needToken();
       if (token.kind!=='actor' || !token.hp || !target || !target.hp || token===target) throw Error('공격자와 유효한 대상을 선택하세요.');
       if (token.jammed) throw Error('먼저 무기 걸림을 해제하세요.');
       const mode=input.mode==='auto'?'auto':'single';
-      const r=attack(token,target,mode,Boolean(input.dodge),sides=>randomInt(1,sides+1));
+      const ammoCost=mode==='auto'?10:1;
+      if(token.ammo!=null && token.ammo<ammoCost) throw Error('장착 무기의 탄약이 부족합니다.');
+      const attackPenalty=wounded(token)-token.sheet.armorPenalty;
+      const dodge=target.sheet?.dodge || gm && Boolean(input.dodge);
+      const defense={...target,evasion:target.evasion+wounded(target)-(target.sheet?.armorPenalty??0)};
+      const r=attack({...token,base:token.base+attackPenalty,autoBase:token.autoBase+attackPenalty},defense,dodge,sides=>randomInt(1,sides+1));
+      if(token.ammo!=null) token.ammo-=ammoCost;
       if (r.jam) token.jammed=true;
       let damageText='';
       if (r.hit) {
@@ -146,7 +277,7 @@ function apply(state,input,gm) {
         (r.shot.extra?' ('+(r.shot.extra>0?'+':'')+r.shot.extra+')':'')+
         ' · '+r.shot.total+' vs '+checkLabel+(r.hit?' · 초과 '+r.margin:'')+damageText,
         {from:{x:token.x,y:token.y},to:{x:target.x,y:target.y},mode,result,hidden:!!target.hidden});
-      if (target.hidden) state.log.at(-1).private=true;
+      if (target.hidden || token.hidden) state.log.at(-1).private=true;
       break;
     }
     case 'next': {
@@ -165,10 +296,11 @@ function apply(state,input,gm) {
       break;
     case 'chat': {
       const message=label(input.text);
-      if (message) log('chat',gm?'GM':'플레이어',message);
+      if (message) log('chat',gm?'GM':player.name,message);
       break;
     }
     case 'check': {
+      needGm();
       const sides=Number(input.sides);
       if (![6,10].includes(sides)) throw Error('지원하는 주사위는 d6과 d10입니다.');
       log('info',gm?'GM · 주사위':'플레이어 · 주사위','d'+sides+' → '+randomInt(1,sides+1));
@@ -187,7 +319,8 @@ createServer(async (req,res)=>{
   try {
     const path=new URL(req.url,'http://localhost').pathname;
     if(path==='/api/rooms' && req.method==='POST') {
-      const room={id:id(),gm:key(),player:key(),state:seed()};
+      const room={id:id(),gm:key(),state:{...seed(),players:[]}};
+      for(const token of room.state.tokens) ensureSheet(token);
       await save(room);
       rooms.set(room.id,room);
       return json(res,201,{room:room.id,key:room.gm});
@@ -197,19 +330,21 @@ createServer(async (req,res)=>{
       const room=await load(match[1]);
       const auth=req.headers.authorization?.replace(/^Bearer /,'');
       const gm=room && equal(auth,room.gm);
-      if (!room || (!gm && !equal(auth,room.player))) return json(res,404,{error:'세션 또는 초대 링크를 확인하세요.'});
+      const player=room?.state.players.find(p=>equal(auth,p.key));
+      if (!room || (!gm && !player)) return json(res,404,{error:'세션 또는 초대 링크를 확인하세요.'});
       if(req.method==='GET') {
         if(req.headers['if-none-match']===String(room.state.revision)) {res.writeHead(304);return res.end();}
         res.setHeader('ETag',String(room.state.revision));
-        const view=visible(room,gm);
-        if(!gm) view.log=view.log.filter(entry=>!entry.private);
+        const view=visible(room,gm,player);
         return json(res,200,view);
       }
       if(req.method==='POST') {
         const input=await body(req);
         const task=(locks.get(room.id) || Promise.resolve()).catch(()=>{}).then(async()=>{
           const next=structuredClone(room.state);
-          apply(next,input,gm);
+          const currentPlayer=next.players.find(p=>p.id===player?.id);
+          if(!gm&&!currentPlayer) throw Error('플레이어 초대가 취소되었습니다.');
+          apply(next,input,gm,currentPlayer);
           await save({...room,state:next});
           room.state=next;
         });

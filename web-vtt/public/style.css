@@ -25,3 +25,19 @@ dialog{width:min(410px,calc(100% - 32px));border:1px solid #51434e;background:va
 @media(max-width:950px){.workspace{grid-template-columns:minmax(0,1fr) 280px}main{padding-inline:16px}.masthead{padding-inline:16px}}
 @media(max-width:740px){.workspace{grid-template-columns:minmax(0,1fr)}.stage{min-width:420px}.masthead{height:62px}.brand strong{font-size:18px}.brand small{font-size:8px}.brand-mark{width:30px;height:30px}.header-actions{gap:5px}.status{display:none}main{padding-top:18px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important}}
+.sheet-dialog{width:min(860px,calc(100% - 28px));padding:0;max-height:calc(100dvh - 34px);overflow:auto}
+.sheet-head,.sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:var(--panel)}
+.sheet-head h2{margin:6px 0 0;font-size:23px}
+.sheet-tabs{display:flex;gap:5px;overflow:auto;padding:0 12px 8px;border-bottom:1px solid var(--line)}
+.sheet-tabs button[aria-pressed=true]{border-color:var(--red);color:#ff9fa5}
+.sheet-page{padding:15px 18px;display:grid;gap:12px}
+.sheet-foot{position:sticky;bottom:0;border-top:1px solid var(--line);justify-content:end}
+.sheet-grid,.sheet-stats,.player-row{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));align-items:end}
+.sheet-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+.stat-cell{display:grid;gap:4px}.stat-cell button{font-size:10px}
+.sheet-note textarea{width:100%;display:block;margin-top:6px;min-height:70px;padding:8px;color:var(--text);background:#121116;border:1px solid var(--line);border-radius:5px;font:inherit;font-size:13px;resize:vertical}
+.skill-list{display:grid;gap:4px;max-height:395px;overflow:auto}
+.skill-row{display:grid;grid-template-columns:minmax(80px,1fr) 64px 64px 30px 47px;align-items:center;gap:5px;padding:4px;background:#201e26}
+.skill-row strong{font-size:11px;overflow-wrap:anywhere}.skill-row input{width:100%}.skill-row button{padding-inline:5px}
+.player-row{grid-template-columns:minmax(80px,1fr) auto auto}.player-page h3{margin:0;font-size:15px}
+@media(max-width:520px){.sheet-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.sheet-page{padding:10px}.sheet-grid{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}

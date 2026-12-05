@@ -9,7 +9,7 @@
 <body>
 <header class="masthead">
  <div class="brand"><div class="brand-mark" aria-hidden="true">◩</div><div><strong>RED<span>//</span>TABLE</strong><small>CYBERPUNK RED VTT</small></div></div>
- <div class="header-actions"><span id="connection" class="status" role="status"><i></i> 연결 중</span><button id="sound" class="icon" aria-label="소리 켜기" title="소리 켜기">♪</button><button id="invite" class="outline">초대 링크 ↗</button></div>
+ <div class="header-actions"><span id="connection" class="status" role="status"><i></i> 연결 중</span><button id="sound" class="icon" aria-label="소리 켜기" title="소리 켜기">♪</button><button id="invite" class="outline">플레이어 관리</button></div>
 </header>
 <main>
  <section class="session"><div><div class="eyebrow">NIGHT CITY <span>/</span> WATERFRONT</div><h1 id="session-name">네온 부두</h1><p>전술 지도 <span>·</span> 1칸 = 2m</p></div><div class="round"><span>ROUND</span><strong id="round">01</strong><button id="next" title="다음 턴" aria-label="다음 턴">→</button></div></section>
@@ -26,7 +26,7 @@
     <div class="combat-body">
      <label>공격자<select id="attacker" aria-label="공격자"></select></label>
      <label>대상<select id="target" aria-label="대상"></select></label>
-     <div class="weapon-row"><div><span class="muted">현재 무기</span><strong id="weapon">—</strong></div><button id="edit" class="outline compact">토큰 편집</button></div>
+     <div class="weapon-row"><div><span class="muted">현재 무기</span><strong id="weapon">—</strong></div><button id="edit" class="outline compact">시트북</button></div>
      <div class="modes" aria-label="발사 모드"><button id="single" aria-pressed="true">단발</button><button id="auto" aria-pressed="false">연사</button></div>
      <div class="stats"><div><span>거리</span><strong id="distance">—</strong></div><div><span>명중 DV</span><strong id="dv">—</strong></div><div><span>공격 기본값</span><strong id="base">—</strong></div></div>
      <label id="dodge-row" class="checkline" hidden><input id="dodge" type="checkbox"> 대상의 회피 판정 사용</label>
@@ -40,6 +40,7 @@
  <footer><span>RED//TABLE</span><span>비공식 팬 제작 VTT</span></footer>
 </main>
 <dialog id="dialog"><form id="dialog-form"><div class="dialog-title"><h2 id="dialog-title"></h2><button id="dismiss" type="button" class="icon" aria-label="닫기">×</button></div><div id="dialog-fields"></div><div class="dialog-actions"><button id="delete" class="outline" type="button" hidden>삭제</button><button id="save" class="primary">저장</button></div></form></dialog>
+<dialog id="sheet-dialog" class="sheet-dialog"><div id="sheet-content"></div></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 </body>
 </html>
